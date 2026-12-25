@@ -1,0 +1,2103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrainToDo v6｜勉強＆遊びモード・列車ダイヤ・スタンプ帳対応</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['"Roboto Mono"', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 電光掲示板風スタイル */
+    .led-board {
+      background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.8), 0 4px 12px rgba(15, 23, 42, 0.15);
+    }
+    .led-text-amber {
+      color: #fbbf24;
+      text-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
+    }
+    .led-text-green {
+      color: #34d399;
+      text-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
+    }
+
+    /* 列車・サイコロアニメーション */
+    @keyframes trainBounce {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    .train-running {
+      animation: trainBounce 1.2s infinite ease-in-out;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      70% { transform: scale(1.45); opacity: 0; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    .station-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2px solid currentColor;
+      animation: pulseRing 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+    }
+
+    @keyframes diceSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      50% { transform: rotate(180deg) scale(1.18); }
+      100% { transform: rotate(360deg) scale(1); }
+    }
+    .dice-rolling {
+      animation: diceSpin 0.45s ease-in-out;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-200 selection:text-sky-900">
+
+  <!-- ==================== ヘッダー ==================== -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-lg border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <!-- 上段：ロゴ・モード切替・セーブスロット・ユーティリティ -->
+      <div class="flex flex-wrap items-center justify-between min-h-16 py-2 gap-2">
+        <!-- ロゴ -->
+        <div class="flex items-center gap-2.5 cursor-pointer shrink-0" onclick="switchTab('dashboard')">
+          <div id="header-logo-bg" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-md border border-sky-400/30 transition-colors">
+            <i data-lucide="train-front" class="w-5 h-5 sm:w-6 sm:h-6 text-white"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="font-black text-base sm:text-xl tracking-tight text-white">TrainToDo</h1>
+              <span class="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v6</span>
+            </div>
+            <p class="text-[10px] text-slate-400 hidden sm:block" id="header-mode-subtitle">勉強モード（課題・路線図・ToDo）</p>
+          </div>
+        </div>
+
+        <!-- 勉強 / 遊びモード 切替 + セーブスロット -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
+            <button onclick="switchMode('study')" id="mode-btn-study" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 bg-sky-600 text-white shadow">
+              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+              <span>勉強</span>
+            </button>
+            <button onclick="switchMode('play')" id="mode-btn-play" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 text-slate-300 hover:text-white">
+              <i data-lucide="gamepad-2" class="w-3.5 h-3.5"></i>
+              <span>遊び</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl border border-slate-700">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+            <select id="slot-selector" onchange="switchSlot(this.value)" class="bg-slate-800 text-xs font-bold text-white focus:outline-none max-w-[115px] sm:max-w-[140px] cursor-pointer"></select>
+            <button onclick="openSlotModal()" title="セーブスロット管理" class="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition">
+              <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- アクションボタン -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="exportCurrentSlotJSON()" title="JSONバックアップ書き出し" class="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs px-2.5 py-2 rounded-xl border border-slate-700 transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span class="hidden xl:inline">書き出し</span>
+          </button>
+          <label title="JSONバックアップ読み込み" class="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-xs px-2.5 py-2 rounded-xl border border-slate-700 transition cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span class="hidden xl:inline">読込</span>
+            <input type="file" id="json-import-input" accept=".json,application/json" onchange="importCurrentSlotJSON(event)" class="hidden">
+          </label>
+          <button onclick="toggleSound()" id="sound-toggle-btn" title="発車メロディ音の切り替え" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 transition border border-slate-700">
+            <i data-lucide="volume-2" class="w-4 h-4" id="sound-icon"></i>
+          </button>
+          <button onclick="confirmClearAllData()" title="現在のスロットを全削除" class="flex items-center gap-1 bg-slate-800 hover:bg-rose-900/80 text-rose-300 font-bold text-xs px-2.5 py-2 rounded-xl border border-slate-700 hover:border-rose-700 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span class="hidden lg:inline">全削除</span>
+          </button>
+          <button onclick="openTaskModal()" class="flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs px-3 py-2 rounded-xl shadow-md transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span id="header-add-btn-label">課題追加</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 下段：ナビゲーションタブ（レスポンシブ横スクロール） -->
+      <div class="flex items-center gap-1 pb-2 overflow-x-auto no-scrollbar border-t border-slate-800/80 pt-2">
+        <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition bg-sky-600 text-white shadow whitespace-nowrap">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+          <span id="nav-dashboard-label">運行中</span>
+        </button>
+        <button onclick="switchTab('trains')" id="nav-trains" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          列車・ダイヤ編成
+        </button>
+        <button onclick="switchTab('stamps')" id="nav-stamps" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+          <i data-lucide="stamp" class="w-3.5 h-3.5"></i>
+          スタンプ・記録
+        </button>
+        <button onclick="switchTab('todo')" id="nav-todo" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+          <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+          ToDoリスト
+        </button>
+        <button onclick="switchTab('schedule')" id="nav-schedule" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+          <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+          運行ダイヤ
+        </button>
+        <button onclick="switchTab('routes')" id="nav-routes" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+          <i data-lucide="git-fork" class="w-3.5 h-3.5"></i>
+          路線・停車駅作成
+        </button>
+        <button onclick="switchTab('types')" id="nav-types" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+          <i data-lucide="tags" class="w-3.5 h-3.5"></i>
+          種別管理
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== メインコンテンツ ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5">
+
+    <!-- 電光掲示板 / 車内アナウンスバー -->
+    <section class="led-board rounded-2xl p-4 sm:p-5 mb-5 text-white border border-slate-700/80">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+          <div id="mode-led-badge" class="px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 font-mono text-xs font-bold shrink-0 mt-0.5 sm:mt-0">
+            勉強モード
+          </div>
+          <div class="min-w-0 flex-1">
+            <p id="announcement-banner" class="led-text-amber font-bold text-sm sm:text-base truncate">
+              TrainToDo v6 へようこそ！
+            </p>
+            <p id="announcement-sub" class="text-xs text-slate-400 mt-0.5 truncate">
+              『種別管理』→『路線・停車駅作成』→（必要なら『列車・ダイヤ編成』）の順で自由に組み立てられます。
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 sm:gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-800 shrink-0">
+          <div class="bg-slate-900/90 px-3 py-2 rounded-xl border border-slate-800 text-center">
+            <div class="text-[10px] text-slate-400 font-bold" id="stat-label-1">運行中</div>
+            <div class="font-mono text-lg font-bold text-sky-400" id="stat-active-tasks">0<span class="text-xs font-sans text-slate-400 ml-0.5">本</span></div>
+          </div>
+          <div class="bg-slate-900/90 px-3 py-2 rounded-xl border border-slate-800 text-center">
+            <div class="text-[10px] text-slate-400 font-bold">踏破スタンプ</div>
+            <div class="font-mono text-lg font-bold led-text-green" id="stat-stamps-count">0<span class="text-xs font-sans text-slate-400 ml-0.5">駅</span></div>
+          </div>
+          <div class="bg-slate-900/90 px-3 py-2 rounded-xl border border-slate-800 text-center">
+            <div class="text-[10px] text-slate-400 font-bold" id="stat-label-3">達成率</div>
+            <div class="font-mono text-lg font-bold led-text-amber" id="stat-completion-rate">0<span class="text-xs font-sans text-slate-400 ml-0.5">%</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- イベントカード通知バナー（遊びモード） -->
+    <div id="event-card-banner" class="hidden mb-5 rounded-2xl p-4 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-lg border-2 border-amber-200 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+          <i data-lucide="sparkles" class="w-6 h-6 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-[10px] font-black uppercase tracking-wider text-amber-100">臨時イベント発生！</div>
+          <div class="font-black text-sm sm:text-base truncate" id="event-card-title"></div>
+          <div class="text-xs text-white/90 truncate" id="event-card-desc"></div>
+        </div>
+      </div>
+      <button onclick="document.getElementById('event-card-banner').classList.add('hidden')" class="p-1.5 rounded-lg bg-black/20 hover:bg-black/30 transition shrink-0">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <!-- ==================== TAB 1: 運行中（路線図＆課題／列車一覧） ==================== -->
+    <div id="view-dashboard" class="space-y-6">
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/90 overflow-hidden" id="visualizer-container"></div>
+
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-black text-slate-800 text-base sm:text-lg flex items-center gap-2">
+            <i data-lucide="list-todo" class="w-5 h-5 text-sky-600"></i>
+            <span id="task-list-heading">課題（列車）一覧</span>
+          </h2>
+          <div class="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-bold">
+            <button onclick="setTaskFilter('all')" id="filter-all" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">すべて</button>
+            <button onclick="setTaskFilter('active')" id="filter-active" class="px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition">運行中</button>
+            <button onclick="setTaskFilter('completed')" id="filter-completed" class="px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition">終着済</button>
+          </div>
+        </div>
+        <div id="task-list-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: 列車・ダイヤ編成（特別停車/通過・時刻表） ==================== -->
+    <div id="view-trains" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 左：列車編成フォーム -->
+        <div class="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-black text-lg text-slate-800 flex items-center gap-2">
+              <i data-lucide="clock" class="w-5 h-5 text-indigo-600"></i>
+              <span id="train-service-form-title">列車・ダイヤを編成</span>
+            </h2>
+            <button type="button" onclick="resetTrainServiceForm()" id="cancel-edit-train-btn" class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 underline">
+              新規作成に戻る
+            </button>
+          </div>
+
+          <form id="train-service-form" onsubmit="saveTrainService(event)" class="space-y-4">
+            <input type="hidden" id="edit-train-service-id" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-7">
+                <label class="block text-xs font-bold text-slate-600 mb-1">列車名・号数 <span class="text-rose-500">*</span></label>
+                <input type="text" id="ts-name-input" required placeholder="例：ひかり99号 / 通勤快速1号" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div class="sm:col-span-5">
+                <label class="block text-xs font-bold text-slate-600 mb-1">基本種別 <span class="text-rose-500">*</span></label>
+                <select id="ts-type-select" onchange="renderTrainServiceOverridesEditor()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-1">
+                <label class="block text-xs font-bold text-slate-600 mb-1">運行路線 <span class="text-rose-500">*</span></label>
+                <select id="ts-route-select" onchange="renderTrainServiceOverridesEditor()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">始発時刻</label>
+                <input type="time" id="ts-dep-time-input" value="08:00" onchange="renderTrainServiceOverridesEditor()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">1駅あたり目安(分)</label>
+                <input type="number" id="ts-interval-input" min="1" max="60" value="4" onchange="renderTrainServiceOverridesEditor()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+            </div>
+
+            <!-- 駅ごとの特別停車 / 特別通過設定 + 時刻プレビュー -->
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-black text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-600"></i>
+                  特別停車 / 特別通過・発着時刻プレビュー
+                </label>
+              </div>
+              <div id="ts-overrides-container" class="space-y-2 max-h-[380px] overflow-y-auto pr-1"></div>
+              <p class="text-[11px] text-slate-400">
+                ※ 通常「通過」の駅をこの列車だけ「特別停車」にしたり、通常「停車」の駅を「特別通過」にできます。
+              </p>
+            </div>
+
+            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 px-4 rounded-xl shadow transition flex items-center justify-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>列車・ダイヤを保存する</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- 右：編成済み列車一覧 -->
+        <div class="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <h3 class="font-black text-lg text-slate-800 flex items-center gap-2 mb-4">
+            <i data-lucide="list" class="w-5 h-5 text-sky-600"></i>
+            編成済みの列車一覧
+          </h3>
+          <div id="train-services-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: スタンプラリー＆乗車記録 ==================== -->
+    <div id="view-stamps" class="hidden space-y-6">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold text-slate-500">訪問スタンプ数</div>
+          <div class="font-mono text-2xl font-black text-emerald-600 mt-1" id="log-total-stamps">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold text-slate-500">累計乗車回数</div>
+          <div class="font-mono text-2xl font-black text-sky-600 mt-1" id="log-total-rides">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold text-slate-500">仮想走行距離</div>
+          <div class="font-mono text-2xl font-black text-indigo-600 mt-1" id="log-total-km">0<span class="text-xs font-sans ml-0.5">km</span></div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold text-slate-500">登録路線数</div>
+          <div class="font-mono text-2xl font-black text-amber-600 mt-1" id="log-total-routes">0</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-black text-lg text-slate-800 flex items-center gap-2">
+            <i data-lucide="stamp" class="w-5 h-5 text-emerald-600"></i>
+            駅スタンプ帳（訪れた駅の記録）
+          </h3>
+          <button onclick="confirmClearStamps()" class="text-xs font-bold text-rose-500 hover:underline">スタンプ帳をクリア</button>
+        </div>
+        <div id="stamps-grid-container" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 4: 独立ToDoリスト ==================== -->
+    <div id="view-todo" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <h2 class="font-black text-lg text-slate-800 flex items-center gap-2 mb-4">
+            <i data-lucide="check-square" class="w-5 h-5 text-emerald-600"></i>
+            ToDoを追加（路線とは別管理）
+          </h2>
+          <form id="todo-form" onsubmit="saveTodoItem(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">内容 <span class="text-rose-500">*</span></label>
+              <input type="text" id="todo-content-input" required placeholder="例：英語ワーク提出 / プリント丸付け" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">範囲（任意）</label>
+              <input type="text" id="todo-scope-input" placeholder="例：p.12〜p.18 / 第3章すべて" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">締切（任意）</label>
+              <input type="date" id="todo-deadline-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+            <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 px-4 rounded-xl shadow transition flex items-center justify-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>ToDoリストに追加</span>
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
+            <h3 class="font-black text-lg text-slate-800 flex items-center gap-2">
+              <i data-lucide="clipboard-list" class="w-5 h-5 text-sky-600"></i>
+              ToDo一覧
+              <span id="todo-count-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0件</span>
+            </h3>
+            <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+              <button onclick="setTodoFilter('all')" id="todo-filter-all" class="px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm transition">すべて</button>
+              <button onclick="setTodoFilter('open')" id="todo-filter-open" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">未完了</button>
+              <button onclick="setTodoFilter('done')" id="todo-filter-done" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">完了</button>
+            </div>
+          </div>
+          <div id="todo-list-container" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 5: 運行ダイヤ（スケジュール） ==================== -->
+    <div id="view-schedule" class="hidden space-y-6">
+      <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+          <div>
+            <h2 class="font-black text-xl text-slate-800 flex items-center gap-2">
+              <i data-lucide="calendar-days" class="w-6 h-6 text-sky-600"></i>
+              運行ダイヤ（1日あたりの目標ペース）
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">
+              締切日と残り停車駅数から、1日あたりの目標ペースと今日の到着目標駅を確認できます。
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="date" id="schedule-date-picker" onchange="renderScheduleView()" class="px-3.5 py-2 rounded-xl border border-slate-300 font-bold text-sm text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <button onclick="setScheduleToday()" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-sm border border-sky-200 transition">今日</button>
+          </div>
+        </div>
+        <div id="schedule-summary-list" class="mt-5 space-y-3"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 6: 路線・停車駅・乗換・駅メモ作成 ==================== -->
+    <div id="view-routes" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-black text-lg text-slate-800 flex items-center gap-2">
+              <i data-lucide="route" class="w-5 h-5 text-emerald-600"></i>
+              <span id="route-form-title">オリジナル路線を作成</span>
+            </h2>
+            <button type="button" onclick="resetRouteForm()" id="cancel-edit-route-btn" class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 underline">新規作成に戻る</button>
+          </div>
+
+          <form id="custom-route-form" onsubmit="saveCustomRoute(event)" class="space-y-5">
+            <input type="hidden" id="edit-route-id" value="">
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-6">
+                <label class="block text-xs font-bold text-slate-600 mb-1">路線名 <span class="text-rose-500">*</span></label>
+                <input type="text" id="route-name-input" required placeholder="例：東海道風マイライン" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-xs font-bold text-slate-600 mb-1">記号（2〜3文字）</label>
+                <input type="text" id="route-code-input" maxlength="3" placeholder="例：CA" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-sky-500">
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-xs font-bold text-slate-600 mb-1">ラインカラー</label>
+                <div class="flex items-center gap-2">
+                  <input type="color" id="route-color-input" value="#f57c00" class="h-10 w-12 rounded-lg border border-slate-300 cursor-pointer shrink-0">
+                  <span id="route-color-hex" class="text-[11px] font-mono text-slate-500 truncate">#f57c00</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-black text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="file-text" class="w-4 h-4 text-sky-600"></i>
+                  テキストから駅を一括追加（改行区切り）
+                </label>
+                <button type="button" onclick="applyBulkStations()" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">下のリストに追加</button>
+              </div>
+              <textarea id="bulk-stations-input" rows="3" placeholder="1行に1駅ずつ入力（例：&#10;岡崎&#10;相見&#10;幸田&#10;三ケ根&#10;蒲郡）" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs leading-relaxed bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <label class="text-xs font-black text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="list-ordered" class="w-4 h-4 text-sky-600"></i>
+                  駅リスト・停車種別・乗換バッジ・駅メモ
+                  <span id="station-count-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">0駅</span>
+                </label>
+                <button type="button" onclick="addEmptyStationRow()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition flex items-center gap-1">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>1駅追加
+                </button>
+              </div>
+              <div id="station-rows-editor" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
+            </div>
+
+            <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-black py-3 px-4 rounded-xl shadow transition flex items-center justify-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>路線・停車駅・メモ設定を保存</span>
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <h3 class="font-black text-lg text-slate-800 flex items-center gap-2 mb-4">
+            <i data-lucide="train" class="w-5 h-5 text-sky-600"></i>
+            登録済みオリジナル路線一覧
+          </h3>
+          <div id="routes-catalog-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 7: 種別管理 ==================== -->
+    <div id="view-types" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-black text-lg text-slate-800 flex items-center gap-2">
+              <i data-lucide="tag" class="w-5 h-5 text-amber-500"></i>
+              <span id="type-form-title">新しい列車種別を追加</span>
+            </h2>
+            <button type="button" onclick="resetTypeForm()" id="cancel-edit-type-btn" class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 underline">キャンセル</button>
+          </div>
+
+          <form id="train-type-form" onsubmit="saveTrainType(event)" class="space-y-4">
+            <input type="hidden" id="edit-type-id" value="">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">種別名 <span class="text-rose-500">*</span></label>
+              <input type="text" id="type-name-input" required placeholder="例：快速 / 急行 / 特急 / 新快速" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">略称（2〜4文字） <span class="text-rose-500">*</span></label>
+                <input type="text" id="type-short-input" maxlength="4" required placeholder="例：快速" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">表示カラー</label>
+                <div class="flex items-center gap-2">
+                  <input type="color" id="type-color-input" value="#0284c7" class="h-10 w-14 rounded-lg border border-slate-300 cursor-pointer">
+                  <span id="type-color-hex" class="text-xs font-mono text-slate-500">#0284c7</span>
+                </div>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">種別区分（停車ルール）</label>
+              <div class="space-y-2">
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
+                  <input type="radio" name="type-category" value="express" checked class="mt-0.5 accent-sky-600">
+                  <div>
+                    <div class="text-sm font-bold text-slate-800">優等列車（選択した駅のみ停車）</div>
+                    <div class="text-[11px] text-slate-500">同じ分割数でも途中の通過駅を飛び越えて遠くまで行けます。</div>
+                  </div>
+                </label>
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
+                  <input type="radio" name="type-category" value="local" class="mt-0.5 accent-sky-600">
+                  <div>
+                    <div class="text-sm font-bold text-slate-800">各駅停車（全駅停車）</div>
+                    <div class="text-[11px] text-slate-500">すべての駅に1駅ずつ必ず停車します。</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+            <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 px-4 rounded-xl shadow transition flex items-center justify-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>種別を保存する</span>
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <h3 class="font-black text-lg text-slate-800 flex items-center gap-2 mb-4">
+            <i data-lucide="tags" class="w-5 h-5 text-sky-600"></i>
+            登録済みの列車種別一覧
+          </h3>
+          <div id="types-list-container" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ==================== モーダル：課題・乗車ルートの追加・編集 ==================== -->
+  <div id="task-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400">
+            <i data-lucide="train-front" class="w-5 h-5"></i>
+          </div>
+          <h3 class="font-black text-base sm:text-lg" id="task-modal-title">新規課題（列車）の運行設定</h3>
+        </div>
+        <button onclick="closeTaskModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="task-form" onsubmit="saveTask(event)" class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+        <input type="hidden" id="task-id" value="">
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" id="task-title-label">課題・タスク名 <span class="text-rose-500">*</span></label>
+          <input type="text" id="task-title" required placeholder="例：数学ワーク / 休日の乗り継ぎ旅行" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">総分割数（停車駅数） <span class="text-rose-500">*</span></label>
+            <input type="number" id="task-total-steps" min="1" max="300" value="5" required oninput="updateModalJourneyPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">単位</label>
+            <select id="task-unit" onchange="updateModalJourneyPreview()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="ページ">ページ</option>
+              <option value="駅">駅</option>
+              <option value="問">問</option>
+              <option value="単語">単語</option>
+              <option value="章">章</option>
+              <option value="ステップ">ステップ</option>
+            </select>
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-bold text-slate-600 mb-1">締切日（任意）</label>
+            <input type="date" id="task-deadline" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+        </div>
+
+        <!-- 複数路線（乗り換え区間）ビルダー -->
+        <div class="border-t border-slate-100 pt-3 space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <label class="text-xs font-black text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="git-fork" class="w-4 h-4 text-sky-600"></i>
+              運行ルート（種別または編成列車を選択・乗り換え連結）
+            </label>
+            <button type="button" onclick="addModalSegment()" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs transition flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>乗り換え路線を追加
+            </button>
+          </div>
+
+          <div id="modal-segments-container" class="space-y-3"></div>
+        </div>
+
+        <div id="modal-route-preview" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeTaskModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">キャンセル</button>
+          <button type="submit" class="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm shadow-md transition flex items-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>運行ダイヤを確定</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== モーダル：セーブスロット管理 ==================== -->
+  <div id="slot-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-black text-lg text-slate-900 flex items-center gap-2">
+          <i data-lucide="layers" class="w-5 h-5 text-sky-600"></i>
+          セーブスロット（世界線）管理
+        </h3>
+        <button onclick="closeSlotModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="slot-list-container" class="space-y-2 max-h-60 overflow-y-auto"></div>
+      <form onsubmit="createNewSlot(event)" class="flex items-center gap-2 pt-3 border-t border-slate-100">
+        <input type="text" id="new-slot-name" required placeholder="例：架空地下鉄ネット" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shrink-0">+ 新規作成</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 確認モーダル ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200">
+      <div class="flex items-center gap-3 text-rose-600 mb-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h4 class="font-black text-base text-slate-900" id="confirm-title">確認</h4>
+      </div>
+      <p class="text-sm text-slate-600 mb-5 leading-relaxed" id="confirm-message">本当に削除しますか？</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">キャンセル</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm shadow transition">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== トースト通知 ==================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none"></div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // ==========================================
+    // 1. モード分離・複数セーブスロット管理
+    // ==========================================
+    const DEFAULT_TRAIN_TYPES = [
+      { id: 'type-local', name: '普通・各駅停車', shortName: '普通', color: '#475569', category: 'local' }
+    ];
+
+    let currentMode = 'study'; // 'study' | 'play'
+    let currentSlotId = 'slot-1';
+    let slotsMeta = []; // [{ id, name }]
+
+    // スロット内データ
+    let tasks = [];
+    let customRoutes = [];
+    let trainTypes = [];
+    let trainServices = []; // [{ id, name, routeId, trainTypeId, depTime, intervalMin, overrides: { [stationIdx]: 'default'|'stop'|'pass' } }]
+    let todos = [];
+    let stamps = []; // [{ key, stationName, routeName, routeColor, visitedAt }]
+    let rideLogs = { rides: 0, virtualKm: 0 };
+
+    let selectedTaskId = null;
+    let currentFilter = 'all';
+    let todoFilter = 'all';
+    let soundEnabled = true;
+    let eventCardsEnabled = true;
+    let selectedScheduleDate = getTodayString();
+
+    let editorStations = [];
+    let modalSegments = [];
+    let tsOverridesBuffer = {};
+
+    function getMetaKey(mode) { return `traintodo_v6_${mode}_slots_meta`; }
+    function getActiveSlotKey(mode) { return `traintodo_v6_${mode}_active_slot`; }
+    function getSlotDataKey(mode, slotId) { return `traintodo_v6_${mode}_slot_${slotId}`; }
+
+    function getTodayString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function addDaysString(dateStr, days) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function daysBetween(fromStr, toStr) {
+      if (!fromStr || !toStr) return null;
+      return Math.ceil((new Date(toStr + 'T00:00:00') - new Date(fromStr + 'T00:00:00')) / 86400000);
+    }
+    function addMinutesToTime(hhmm, mins) {
+      if (!hhmm || !hhmm.includes(':')) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      const total = (h * 60 + m + mins) % 1440;
+      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    }
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getRouteById(id) { return customRoutes.find(r => r.id === id) || null; }
+    function getTrainTypeById(id) { return trainTypes.find(t => t.id === id) || trainTypes[0] || DEFAULT_TRAIN_TYPES[0]; }
+    function getTrainServiceById(id) { return trainServices.find(s => s.id === id) || null; }
+
+    function loadModeAndSlot(mode, slotId = null) {
+      currentMode = mode;
+      localStorage.setItem('traintodo_v6_last_mode', mode);
+
+      try {
+        const rawMeta = localStorage.getItem(getMetaKey(mode));
+        slotsMeta = rawMeta ? JSON.parse(rawMeta) : [{ id: 'slot-1', name: 'スロット 1' }];
+        if (!Array.isArray(slotsMeta) || slotsMeta.length === 0) slotsMeta = [{ id: 'slot-1', name: 'スロット 1' }];
+      } catch {
+        slotsMeta = [{ id: 'slot-1', name: 'スロット 1' }];
+      }
+
+      const savedSlot = localStorage.getItem(getActiveSlotKey(mode));
+      currentSlotId = slotId || (slotsMeta.some(s => s.id === savedSlot) ? savedSlot : slotsMeta[0].id);
+      localStorage.setItem(getActiveSlotKey(mode), currentSlotId);
+
+      // 空デフォルトで読み込み
+      let data = {};
+      try {
+        const rawData = localStorage.getItem(getSlotDataKey(mode, currentSlotId));
+        data = rawData ? JSON.parse(rawData) : {};
+      } catch { data = {}; }
+
+      tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      customRoutes = Array.isArray(data.customRoutes) ? data.customRoutes : [];
+      trainTypes = (Array.isArray(data.trainTypes) && data.trainTypes.length > 0) ? data.trainTypes : JSON.parse(JSON.stringify(DEFAULT_TRAIN_TYPES));
+      trainServices = Array.isArray(data.trainServices) ? data.trainServices : [];
+      todos = Array.isArray(data.todos) ? data.todos : [];
+      stamps = Array.isArray(data.stamps) ? data.stamps : [];
+      rideLogs = data.rideLogs || { rides: 0, virtualKm: 0 };
+      selectedTaskId = tasks.length > 0 ? tasks[0].id : null;
+
+      updateModeThemeUI();
+      renderSlotSelector();
+      renderAll();
+    }
+
+    function saveCurrentSlot() {
+      const payload = { tasks, customRoutes, trainTypes, trainServices, todos, stamps, rideLogs };
+      localStorage.setItem(getMetaKey(currentMode), JSON.stringify(slotsMeta));
+      localStorage.setItem(getSlotDataKey(currentMode, currentSlotId), JSON.stringify(payload));
+    }
+
+    function switchMode(mode) {
+      if (mode === currentMode) return;
+      document.getElementById('event-card-banner').classList.add('hidden');
+      loadModeAndSlot(mode);
+      showToast(mode === 'play' ? '遊びモードに切り替えました（データは完全分離）' : '勉強モードに切り替えました', 'info');
+    }
+
+    function switchSlot(slotId) {
+      loadModeAndSlot(currentMode, slotId);
+      const meta = slotsMeta.find(s => s.id === slotId);
+      showToast(`「${meta ? meta.name : slotId}」に切り替えました`, 'info');
+    }
+
+    function updateModeThemeUI() {
+      const isPlay = currentMode === 'play';
+      const studyBtn = document.getElementById('mode-btn-study');
+      const playBtn = document.getElementById('mode-btn-play');
+      const logoBg = document.getElementById('header-logo-bg');
+      const badge = document.getElementById('mode-led-badge');
+
+      if (isPlay) {
+        playBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 bg-amber-500 text-slate-950 shadow';
+        studyBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 text-slate-300 hover:text-white';
+        logoBg.className = 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-md border border-amber-300/30 transition-colors';
+        badge.className = 'px-2.5 py-1 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold shrink-0 mt-0.5 sm:mt-0';
+        badge.textContent = '遊びモード';
+        document.getElementById('header-mode-subtitle').textContent = '遊びモード（サイコロ・イベント・ダイヤ）';
+        document.getElementById('header-add-btn-label').textContent = '列車に乗る';
+        document.getElementById('task-list-heading').textContent = '運行中の列車・旅ルート';
+      } else {
+        studyBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 bg-sky-600 text-white shadow';
+        playBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 text-slate-300 hover:text-white';
+        logoBg.className = 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-md border border-sky-400/30 transition-colors';
+        badge.className = 'px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 font-mono text-xs font-bold shrink-0 mt-0.5 sm:mt-0';
+        badge.textContent = '勉強モード';
+        document.getElementById('header-mode-subtitle').textContent = '勉強モード（課題・路線図・ToDo）';
+        document.getElementById('header-add-btn-label').textContent = '課題追加';
+        document.getElementById('task-list-heading').textContent = '課題（列車）一覧';
+      }
+    }
+
+    function renderSlotSelector() {
+      const sel = document.getElementById('slot-selector');
+      sel.innerHTML = slotsMeta.map(s => `<option value="${s.id}" ${s.id === currentSlotId ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+    }
+
+    function openSlotModal() {
+      renderSlotModalList();
+      document.getElementById('slot-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+    function closeSlotModal() { document.getElementById('slot-modal').classList.add('hidden'); }
+
+    function renderSlotModalList() {
+      document.getElementById('slot-list-container').innerHTML = slotsMeta.map(s => `
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border ${s.id === currentSlotId ? 'bg-sky-50 border-sky-300' : 'bg-slate-50 border-slate-200'}">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <button onclick="switchSlot('${s.id}'); closeSlotModal();" class="font-bold text-sm text-slate-900 truncate text-left flex-1 hover:text-sky-600">${escapeHtml(s.name)}</button>
+            ${s.id === currentSlotId ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-600 text-white shrink-0">使用中</span>' : ''}
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="renameSlot('${s.id}')" title="名前変更" class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+            ${slotsMeta.length > 1 ? `<button onclick="deleteSlot('${s.id}')" title="削除" class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-rose-50 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function createNewSlot(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-slot-name').value.trim();
+      if (!name) return;
+      const newId = 'slot-' + Date.now();
+      slotsMeta.push({ id: newId, name });
+      document.getElementById('new-slot-name').value = '';
+      localStorage.setItem(getMetaKey(currentMode), JSON.stringify(slotsMeta));
+      loadModeAndSlot(currentMode, newId);
+      renderSlotModalList();
+      showToast(`スロット「${name}」を作成しました`, 'success');
+    }
+
+    function renameSlot(slotId) {
+      const target = slotsMeta.find(s => s.id === slotId);
+      if (!target) return;
+      const newName = prompt('新しいスロット名を入力してください', target.name);
+      if (!newName || !newName.trim()) return;
+      target.name = newName.trim();
+      localStorage.setItem(getMetaKey(currentMode), JSON.stringify(slotsMeta));
+      renderSlotSelector();
+      renderSlotModalList();
+    }
+
+    function deleteSlot(slotId) {
+      if (slotsMeta.length <= 1) return;
+      openConfirmModal('スロットの削除', 'このスロット内のすべてのデータを削除しますか？', () => {
+        localStorage.removeItem(getSlotDataKey(currentMode, slotId));
+        slotsMeta = slotsMeta.filter(s => s.id !== slotId);
+        localStorage.setItem(getMetaKey(currentMode), JSON.stringify(slotsMeta));
+        loadModeAndSlot(currentMode, slotsMeta[0].id);
+        renderSlotModalList();
+        showToast('スロットを削除しました', 'info');
+      });
+    }
+
+    // ==========================================
+    // 2. JSON書き出し / 読み込み（端末間移行）
+    // ==========================================
+    function exportCurrentSlotJSON() {
+      const meta = slotsMeta.find(s => s.id === currentSlotId);
+      const payload = {
+        app: 'TrainToDo v6',
+        mode: currentMode,
+        slotName: meta ? meta.name : currentSlotId,
+        exportedAt: new Date().toISOString(),
+        data: { tasks, customRoutes, trainTypes, trainServices, todos, stamps, rideLogs }
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `traintodo_v6_${currentMode}_${getTodayString()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSONバックアップを書き出しました！', 'success');
+    }
+
+    function importCurrentSlotJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          const d = parsed.data || parsed;
+          tasks = Array.isArray(d.tasks) ? d.tasks : [];
+          customRoutes = Array.isArray(d.customRoutes) ? d.customRoutes : [];
+          trainTypes = (Array.isArray(d.trainTypes) && d.trainTypes.length > 0) ? d.trainTypes : JSON.parse(JSON.stringify(DEFAULT_TRAIN_TYPES));
+          trainServices = Array.isArray(d.trainServices) ? d.trainServices : [];
+          todos = Array.isArray(d.todos) ? d.todos : [];
+          stamps = Array.isArray(d.stamps) ? d.stamps : [];
+          rideLogs = d.rideLogs || { rides: 0, virtualKm: 0 };
+          selectedTaskId = tasks.length > 0 ? tasks[0].id : null;
+          saveCurrentSlot();
+          renderAll();
+          showToast('JSONデータを復元しました！', 'success');
+        } catch {
+          showToast('JSONファイルの読み込みに失敗しました', 'info');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmClearAllData() {
+      const meta = slotsMeta.find(s => s.id === currentSlotId);
+      openConfirmModal(
+        '全データの削除（初期化）',
+        `現在の「${currentMode === 'play' ? '遊びモード' : '勉強モード'}：${meta ? meta.name : ''}」内のデータをすべて削除し、0件にリセットします。よろしいですか？`,
+        () => {
+          tasks = []; customRoutes = []; trainTypes = JSON.parse(JSON.stringify(DEFAULT_TRAIN_TYPES));
+          trainServices = []; todos = []; stamps = []; rideLogs = { rides: 0, virtualKm: 0 };
+          selectedTaskId = null; editorStations = [];
+          saveCurrentSlot();
+          resetRouteForm(); resetTypeForm(); resetTrainServiceForm();
+          showToast('現在のスロットを初期化しました', 'info');
+          renderAll();
+        }
+      );
+    }
+
+    // ==========================================
+    // 3. 停車判定（特別停車/特別通過・時刻表） & 複数路線連結
+    // ==========================================
+    function doesStopWithService(stationObj, rawIdx, trainType, service) {
+      if (service && service.overrides && service.overrides[rawIdx]) {
+        if (service.overrides[rawIdx] === 'stop') return { stop: true, reason: '特別停車' };
+        if (service.overrides[rawIdx] === 'pass') return { stop: false, reason: '特別通過' };
+      }
+      if (trainType.category === 'local') return { stop: true, reason: '' };
+      const stopIds = Array.isArray(stationObj.stopTypes) ? stationObj.stopTypes : [];
+      return { stop: stopIds.includes(trainType.id), reason: '' };
+    }
+
+    function buildMultiJourney(task) {
+      const segments = Array.isArray(task.segments) && task.segments.length > 0 ? task.segments : [];
+      const corridor = [];
+      const stopList = [];
+      let stopsFound = 0;
+
+      segments.forEach((seg, segIdx) => {
+        const service = seg.trainServiceId ? getTrainServiceById(seg.trainServiceId) : null;
+        const route = getRouteById(service ? service.routeId : seg.routeId);
+        const trainType = getTrainTypeById(service ? service.trainTypeId : seg.trainTypeId);
+        if (!route || !Array.isArray(route.stations) || route.stations.length === 0) return;
+
+        const rawStations = route.stations.map((s, idx) => ({
+          rawIdx: idx,
+          name: typeof s === 'string' ? s : s.name,
+          stopTypes: (typeof s === 'object' && Array.isArray(s.stopTypes)) ? s.stopTypes : [],
+          transfers: (typeof s === 'object' && Array.isArray(s.transfers)) ? s.transfers : [],
+          memo: (typeof s === 'object' && s.memo) ? s.memo : ''
+        }));
+
+        const startIdx = (typeof seg.startStationIdx === 'number' && seg.startStationIdx >= 0 && seg.startStationIdx < rawStations.length) ? seg.startStationIdx : 0;
+        const endIdx = (typeof seg.endStationIdx === 'number' && seg.endStationIdx >= 0 && seg.endStationIdx < rawStations.length) ? seg.endStationIdx : rawStations.length - 1;
+        const stepDir = endIdx >= startIdx ? 1 : -1;
+        let isFirstInSeg = true;
+        let elapsedMin = 0;
+        const intervalMin = service ? (Number(service.intervalMin) || 4) : 4;
+        const depTime = service ? service.depTime : '';
+
+        for (let i = startIdx; stepDir === 1 ? i <= endIdx : i >= endIdx; i += stepDir) {
+          if (stopsFound > task.totalSteps && seg.endStationIdx === null) break;
+          const st = rawStations[i];
+          const isTransferPoint = segIdx > 0 && isFirstInSeg;
+          const isStartOfAll = segIdx === 0 && isFirstInSeg;
+          const isEndOfSeg = i === endIdx;
+          const res = doesStopWithService(st, st.rawIdx, trainType, service);
+          const isStop = isStartOfAll || isTransferPoint || isEndOfSeg || res.stop;
+
+          const node = {
+            segIdx,
+            routeId: route.id,
+            routeName: route.name,
+            routeCode: route.code || 'MY',
+            routeColor: route.color,
+            serviceName: service ? service.name : '',
+            trainTypeName: trainType.name,
+            trainTypeShort: trainType.shortName,
+            trainTypeColor: trainType.color,
+            code: `${route.code || 'MY'}-${String(st.rawIdx + 1).padStart(2, '0')}`,
+            name: st.name,
+            transfers: st.transfers,
+            memo: st.memo,
+            specialReason: res.reason,
+            estTime: depTime ? addMinutesToTime(depTime, elapsedMin) : '',
+            isStart: isStartOfAll,
+            isTransferPoint,
+            isStop,
+            stopOrder: isStop ? stopsFound : null,
+            isGoal: false
+          };
+
+          corridor.push(node);
+          if (isStop) {
+            stopList.push(node);
+            if (stopsFound >= task.totalSteps && segIdx === segments.length - 1 && seg.endStationIdx === null) {
+              node.isGoal = true;
+              break;
+            }
+            stopsFound++;
+          }
+          elapsedMin += intervalMin;
+          isFirstInSeg = false;
+        }
+      });
+
+      if (stopList.length > 0) stopList[stopList.length - 1].isGoal = true;
+      const safeCurrentStep = Math.min(task.currentStep, Math.max(0, stopList.length - 1));
+      return {
+        corridor,
+        stopList,
+        startStation: stopList[0] || null,
+        goalStation: stopList[stopList.length - 1] || null,
+        currentStation: stopList[safeCurrentStep] || stopList[0] || null,
+        nextStopStation: safeCurrentStep + 1 < stopList.length ? stopList[safeCurrentStep + 1] : null,
+        safeCurrentStep,
+        segmentCount: segments.length
+      };
+    }
+
+    function countSkippedBetween(corridor, fromOrder, toOrder) {
+      let passing = false, count = 0;
+      for (const n of corridor) {
+        if (n.isStop && n.stopOrder === fromOrder) { passing = true; continue; }
+        if (n.isStop && n.stopOrder === toOrder) break;
+        if (passing && !n.isStop) count++;
+      }
+      return count;
+    }
+
+    // ==========================================
+    // 4. Web Audio 発車メロディ & トースト
+    // ==========================================
+    function playChime(isGoal = false) {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = isGoal ? [523.25, 659.25, 783.99, 1046.5] : [783.99, 659.25, 523.25];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.12 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.12);
+          osc.stop(ctx.currentTime + idx * 0.12 + 0.38);
+        });
+      } catch {}
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const icon = document.getElementById('sound-icon');
+      const btn = document.getElementById('sound-toggle-btn');
+      icon.setAttribute('data-lucide', soundEnabled ? 'volume-2' : 'volume-x');
+      btn.classList.toggle('text-amber-400', soundEnabled);
+      btn.classList.toggle('text-slate-500', !soundEnabled);
+      lucide.createIcons();
+    }
+
+    function setAnnouncement(main, sub = '') {
+      document.getElementById('announcement-banner').textContent = main;
+      document.getElementById('announcement-sub').textContent = sub;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-emerald-500/60',
+        goal: 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300',
+        info: 'bg-slate-800 text-sky-200 border-sky-500/40'
+      };
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border-2 text-xs sm:text-sm font-bold transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.success}`;
+      toast.innerHTML = `<i data-lucide="${type === 'goal' ? 'trophy' : 'train-front'}" class="w-5 h-5 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => { toast.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => toast.remove(), 300); }, 3400);
+    }
+
+    // ==========================================
+    // 5. スタンプ帳 & 乗車ログ記録
+    // ==========================================
+    function recordStampAndRide(stationNode, stepsDelta = 1) {
+      if (!stationNode) return;
+      rideLogs.rides += 1;
+      rideLogs.virtualKm += Math.max(1, stepsDelta * 3);
+      const key = `${stationNode.routeId}_${stationNode.name}`;
+      if (!stamps.some(s => s.key === key)) {
+        stamps.unshift({
+          key,
+          stationName: stationNode.name,
+          routeName: stationNode.routeName,
+          routeColor: stationNode.routeColor,
+          visitedAt: new Date().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+        });
+      }
+    }
+
+    function confirmClearStamps() {
+      openConfirmModal('スタンプ帳のクリア', 'これまでの訪問スタンプと乗車記録をすべて消去しますか？', () => {
+        stamps = []; rideLogs = { rides: 0, virtualKm: 0 };
+        saveCurrentSlot();
+        renderAll();
+        showToast('スタンプ帳をクリアしました', 'info');
+      });
+    }
+
+    function renderStampsView() {
+      document.getElementById('log-total-stamps').textContent = stamps.length;
+      document.getElementById('log-total-rides').textContent = rideLogs.rides || 0;
+      document.getElementById('log-total-km').innerHTML = `${rideLogs.virtualKm || 0}<span class="text-xs font-sans ml-0.5">km</span>`;
+      document.getElementById('log-total-routes').textContent = customRoutes.length;
+
+      const container = document.getElementById('stamps-grid-container');
+      if (stamps.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-slate-50 border border-dashed border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500 font-bold">まだスタンプがありません。駅に停車すると自動でスタンプが押されます！</div>`;
+        return;
+      }
+      container.innerHTML = stamps.map(s => `
+        <div class="rounded-2xl p-3 border-2 border-dashed bg-slate-50 flex flex-col items-center text-center gap-1" style="border-color: ${s.routeColor}">
+          <div class="w-10 h-10 rounded-full text-white flex items-center justify-center font-black text-xs shadow-sm" style="background-color: ${s.routeColor}">印</div>
+          <div class="font-black text-sm text-slate-900">${escapeHtml(s.stationName)}</div>
+          <div class="text-[10px] font-bold text-slate-500">${escapeHtml(s.routeName)}</div>
+          <div class="text-[10px] font-mono text-slate-400">${escapeHtml(s.visitedAt)}</div>
+        </div>
+      `).join('');
+    }
+
+    // ==========================================
+    // 6. サイコロ進行 & 臨時イベントカード（遊びモード）
+    // ==========================================
+    const EVENT_CARDS = [
+      { title: '臨時特急運転！', desc: 'さらに +1 駅ワープしました！', delta: 1 },
+      { title: '信号確認・車両点検', desc: '安全確認のため 1 駅戻ります。', delta: -1 },
+      { title: '発車メロディボーナス！', desc: '気分爽快！走行距離 +5km 獲得！', kmBonus: 5 },
+      { title: '満員御礼・定時運行！', desc: '乗客から拍手が送られました。', delta: 0 }
+    ];
+
+    function rollDiceAdvance(taskId) {
+      const task = tasks.find(t => t.id === taskId);
+      if (!task || task.currentStep >= task.totalSteps) return;
+      const diceBtn = document.getElementById('dice-roll-btn');
+      if (diceBtn) diceBtn.classList.add('dice-rolling');
+      setTimeout(() => {
+        const roll = Math.floor(Math.random() * 6) + 1;
+        advanceTask(taskId, roll, `サイコロの目は「${roll}」！`);
+        if (eventCardsEnabled && Math.random() < 0.45) {
+          triggerRandomEvent(task);
+        }
+        if (diceBtn) diceBtn.classList.remove('dice-rolling');
+      }, 300);
+    }
+
+    function triggerRandomEvent(task) {
+      const ev = EVENT_CARDS[Math.floor(Math.random() * EVENT_CARDS.length)];
+      if (ev.delta) {
+        task.currentStep = Math.max(0, Math.min(task.totalSteps, task.currentStep + ev.delta));
+      }
+      if (ev.kmBonus) rideLogs.virtualKm += ev.kmBonus;
+      saveCurrentSlot();
+      document.getElementById('event-card-title').textContent = ev.title;
+      document.getElementById('event-card-desc').textContent = ev.desc;
+      document.getElementById('event-card-banner').classList.remove('hidden');
+      renderAll();
+    }
+
+    // ==========================================
+    // 7. タブ切り替え・全体描画
+    // ==========================================
+    function switchTab(tabName) {
+      ['dashboard', 'trains', 'stamps', 'todo', 'schedule', 'routes', 'types'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`nav-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.classList.add('bg-sky-600', 'text-white', 'shadow');
+          btn.classList.remove('text-slate-300', 'hover:bg-slate-800');
+        } else {
+          view.classList.add('hidden');
+          btn.classList.remove('bg-sky-600', 'text-white', 'shadow');
+          btn.classList.add('text-slate-300', 'hover:bg-slate-800');
+        }
+      });
+      if (tabName === 'trains') { populateTrainServiceSelects(); renderTrainServiceOverridesEditor(); renderTrainServicesList(); }
+      if (tabName === 'stamps') renderStampsView();
+      if (tabName === 'todo') renderTodoList();
+      if (tabName === 'schedule') renderScheduleView();
+      if (tabName === 'routes') { renderStationRowsEditor(); renderRoutesCatalog(); }
+      if (tabName === 'types') renderTypesList();
+      lucide.createIcons();
+    }
+
+    function updateGlobalStats() {
+      const activeCount = tasks.filter(t => t.currentStep < t.totalSteps).length;
+      const totalDone = tasks.reduce((s, t) => s + t.currentStep, 0);
+      const totalAll = tasks.reduce((s, t) => s + t.totalSteps, 0);
+      const rate = totalAll > 0 ? Math.round((totalDone / totalAll) * 100) : 0;
+      document.getElementById('stat-active-tasks').innerHTML = `${activeCount}<span class="text-xs font-sans text-slate-400 ml-0.5">本</span>`;
+      document.getElementById('stat-stamps-count').innerHTML = `${stamps.length}<span class="text-xs font-sans text-slate-400 ml-0.5">駅</span>`;
+      document.getElementById('stat-completion-rate').innerHTML = `${rate}<span class="text-xs font-sans text-slate-400 ml-0.5">%</span>`;
+    }
+
+    function renderAll() {
+      updateGlobalStats();
+      renderVisualizer();
+      renderTaskList();
+      renderTrainServicesList();
+      renderStampsView();
+      renderTodoList();
+      renderScheduleView();
+      renderRoutesCatalog();
+      renderTypesList();
+      lucide.createIcons();
+    }
+
+    function renderTransferBadges(transfers) {
+      if (!Array.isArray(transfers) || transfers.length === 0) return '';
+      return transfers.map(tr =>
+        `<span class="inline-flex items-center gap-1 rounded-full font-bold text-white shadow-sm text-[10px] px-2 py-0.5" style="background-color: ${escapeHtml(tr.color || '#64748b')}">
+          <span class="w-1.5 h-1.5 rounded-full bg-white/90"></span>${escapeHtml(tr.name)}にお乗り換え
+        </span>`
+      ).join('');
+    }
+
+    // ==========================================
+    // 8. 路線図ビジュアライザー
+    // ==========================================
+    function renderVisualizer() {
+      const container = document.getElementById('visualizer-container');
+      const task = tasks.find(t => t.id === selectedTaskId) || tasks[0];
+
+      if (!task) {
+        container.innerHTML = `
+          <div class="p-10 text-center space-y-4">
+            <div class="w-16 h-16 rounded-3xl bg-sky-50 text-sky-500 flex items-center justify-center mx-auto">
+              <i data-lucide="map" class="w-8 h-8"></i>
+            </div>
+            <div>
+              <h3 class="font-black text-lg text-slate-800">運行中の${currentMode === 'play' ? '列車' : '課題'}がまだありません</h3>
+              <p class="text-sm text-slate-500 mt-1">種別管理 → 路線・停車駅作成 → 列車・ダイヤ編成の順で自由に作れます。</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button onclick="switchTab('types')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-sm px-4 py-2 rounded-xl transition">1. 種別管理</button>
+              <button onclick="switchTab('routes')" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-sm px-4 py-2 rounded-xl transition">2. 路線作成</button>
+              <button onclick="switchTab('trains')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-sm px-4 py-2 rounded-xl transition">3. 列車編成</button>
+              <button onclick="openTaskModal()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm px-5 py-2 rounded-xl shadow transition">4. ${currentMode === 'play' ? '列車に乗る' : '課題追加'}</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      selectedTaskId = task.id;
+      const j = buildMultiJourney(task);
+      const { corridor, startStation, goalStation, currentStation, nextStopStation, safeCurrentStep } = j;
+      if (corridor.length === 0) {
+        container.innerHTML = `<div class="p-10 text-center text-sm text-slate-500">割り当てられた路線が見つかりません。編集から路線を設定してください。</div>`;
+        return;
+      }
+
+      const activeColor = currentStation ? currentStation.routeColor : '#0284c7';
+      const percent = Math.min(100, Math.round((task.currentStep / task.totalSteps) * 100));
+      const isCompleted = task.currentStep >= task.totalSteps;
+      const skippedToNext = nextStopStation ? countSkippedBetween(corridor, safeCurrentStep, nextStopStation.stopOrder) : 0;
+
+      let html = `
+        <div class="p-5 sm:p-6 text-white relative overflow-hidden" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);">
+          <div class="absolute top-0 inset-x-0 h-2" style="background-color: ${activeColor}"></div>
+
+          <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pt-1">
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2.5 py-0.5 rounded-md text-xs font-black text-white shadow" style="background-color: ${activeColor}">${escapeHtml(currentStation.routeName)}</span>
+                <span class="px-2.5 py-0.5 rounded-md text-xs font-bold text-white" style="background-color: ${currentStation.trainTypeColor}">${escapeHtml(currentStation.serviceName || currentStation.trainTypeName)}</span>
+                ${j.segmentCount > 1 ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/40">${j.segmentCount}路線直通</span>` : ''}
+                <span class="text-xs font-mono font-bold bg-slate-800 px-2.5 py-0.5 rounded-md border border-slate-700 text-amber-300">${task.currentStep} / ${task.totalSteps} ${escapeHtml(task.unit)}（${percent}%）</span>
+              </div>
+              <h2 class="font-black text-xl sm:text-2xl text-white tracking-tight">${escapeHtml(task.title)}</h2>
+              <div class="text-xs text-slate-300 flex items-center gap-1.5 flex-wrap">
+                <span>始発: <strong class="text-white">${escapeHtml(startStation.name)}</strong>${startStation.estTime ? ` (${startStation.estTime})` : ''}</span>
+                <span class="text-slate-500">──▶</span>
+                <span>目的地: <strong class="text-amber-300">${escapeHtml(goalStation.name)}</strong>${goalStation.estTime ? ` (${goalStation.estTime})` : ''}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="openTaskModal('${task.id}')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition">
+                <i data-lucide="settings-2" class="w-4 h-4"></i>編集・種別変更
+              </button>
+              <button onclick="confirmDeleteTask('${task.id}')" class="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-300 border border-slate-700 transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- 現在の停車駅カード -->
+          <div class="mt-4 bg-white text-slate-900 rounded-2xl p-4 shadow-lg border-4" style="border-color: ${activeColor}">
+            <div class="grid grid-cols-1 md:grid-cols-11 items-center gap-3">
+              <div class="md:col-span-5 text-center md:text-left">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">現在の停車駅 ${currentStation.estTime ? `・${currentStation.estTime}着発` : ''}</div>
+                <div class="font-black text-2xl text-slate-900 mt-0.5 flex items-center justify-center md:justify-start gap-2 flex-wrap">
+                  <span>${escapeHtml(currentStation.name)}</span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold text-white" style="background-color: ${activeColor}">${currentStation.code}</span>
+                  ${currentStation.specialReason ? `<span class="text-[10px] font-black px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">${currentStation.specialReason}</span>` : ''}
+                </div>
+                ${currentStation.memo ? `<div class="mt-1 text-xs font-bold text-slate-500">📝 ${escapeHtml(currentStation.memo)}</div>` : ''}
+                ${currentStation.transfers.length > 0 ? `<div class="mt-2 flex items-center justify-center md:justify-start gap-1.5 flex-wrap">${renderTransferBadges(currentStation.transfers)}</div>` : ''}
+              </div>
+
+              <div class="md:col-span-1 flex justify-center">
+                <div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 rotate-90 md:rotate-0">
+                  <i data-lucide="chevrons-right" class="w-5 h-5"></i>
+                </div>
+              </div>
+
+              <div class="md:col-span-5 text-center md:text-right">
+                ${isCompleted ? `
+                  <div class="text-[10px] font-bold text-emerald-600">CONGRATULATIONS!</div>
+                  <div class="font-black text-xl text-emerald-600 mt-0.5">目的地 到着完了！</div>
+                ` : nextStopStation ? `
+                  <div class="text-[10px] font-bold text-sky-600">次の停車駅${skippedToNext > 0 ? `（<span class="text-amber-600">${skippedToNext}駅通過</span>）` : ''} ${nextStopStation.estTime ? `・${nextStopStation.estTime}着` : ''}</div>
+                  <div class="font-black text-xl text-slate-900 mt-0.5">${escapeHtml(nextStopStation.name)}</div>
+                  <div class="text-xs font-bold text-slate-500 mt-1">残り <span class="text-rose-600 font-black">${task.totalSteps - task.currentStep}</span> ${escapeHtml(task.unit)}</div>
+                ` : `<div class="text-sm font-bold text-rose-500">ルート終点に到達</div>`}
+              </div>
+            </div>
+          </div>
+
+          <!-- 操作ボタン -->
+          <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+            ${currentMode === 'play' ? `
+              <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 mr-auto cursor-pointer">
+                <input type="checkbox" ${eventCardsEnabled ? 'checked' : ''} onchange="eventCardsEnabled=this.checked" class="accent-amber-400">
+                イベントカード有効
+              </label>
+            ` : ''}
+            <button onclick="stepBackTask('${task.id}')" ${task.currentStep <= 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 font-bold text-xs border border-slate-700 transition flex items-center gap-1.5">
+              <i data-lucide="undo-2" class="w-4 h-4"></i>1駅戻る
+            </button>
+            ${!isCompleted ? `
+              ${currentMode === 'play' ? `
+                <button id="dice-roll-btn" onclick="rollDiceAdvance('${task.id}')" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-sm px-5 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2">
+                  <i data-lucide="dices" class="w-4 h-4"></i>サイコロ進行
+                </button>
+              ` : ''}
+              <button onclick="advanceTask('${task.id}', 1)" class="bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 active:scale-95 text-slate-950 font-black text-sm px-6 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2">
+                <i data-lucide="train-front" class="w-4 h-4"></i>次の停車駅へ進む
+              </button>
+            ` : `
+              <button onclick="resetTaskProgress('${task.id}')" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl shadow transition">始発から再出発</button>
+              <button onclick="confirmDeleteTask('${task.id}')" class="bg-rose-600 hover:bg-rose-500 text-white font-black text-sm px-6 py-2.5 rounded-xl shadow-lg transition flex items-center gap-1.5">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>この課題を削除
+              </button>
+            `}
+          </div>
+        </div>
+
+        <!-- 横スクロール路線図 -->
+        <div class="p-5 sm:p-6 bg-slate-50/80">
+          <div class="overflow-x-auto pb-4 pt-6">
+            <div class="flex items-start min-w-max px-4">
+      `;
+
+      const currentCorridorIdx = corridor.findIndex(n => n.isStop && n.stopOrder === safeCurrentStep);
+      corridor.forEach((node, idx) => {
+        const isPassed = currentCorridorIdx !== -1 && idx < currentCorridorIdx;
+        const isCurrent = idx === currentCorridorIdx;
+        html += `
+          <div ${node.isStop ? `onclick="jumpToStep('${task.id}', ${node.stopOrder})"` : ''} class="relative flex flex-col items-center ${node.isStop ? 'w-28 sm:w-32 cursor-pointer group' : 'w-16 sm:w-20 opacity-75'}">
+            ${idx < corridor.length - 1 ? `<div class="absolute top-5 left-1/2 w-full h-2 -translate-y-1/2 z-0" style="background-color: ${isPassed ? node.routeColor : '#cbd5e1'}"></div>` : ''}
+            <div class="relative z-10 h-10 flex items-center justify-center">
+              ${isCurrent ? `
+                <div class="w-10 h-10 rounded-full text-white flex items-center justify-center shadow-lg train-running station-pulse" style="background-color: ${node.routeColor}; color: ${node.routeColor}">
+                  <i data-lucide="train-front" class="w-5 h-5 text-white"></i>
+                </div>
+              ` : node.isStop ? `
+                <div class="w-6 h-6 rounded-full bg-white border-[4px] shadow-sm transition group-hover:scale-110" style="border-color: ${node.routeColor}"></div>
+              ` : `
+                <div class="w-3 h-3 rounded-full bg-slate-300 border-2 border-white"></div>
+              `}
+            </div>
+            <div class="mt-2 text-center px-1 w-full">
+              ${node.isStop ? `
+                ${node.isTransferPoint ? `<div class="mb-0.5"><span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">乗り換え</span></div>` : ''}
+                <div class="text-xs sm:text-sm font-black text-slate-900 break-words">${escapeHtml(node.name)}</div>
+                ${node.estTime ? `<div class="text-[10px] font-mono text-slate-500">${node.estTime}</div>` : ''}
+                ${node.specialReason ? `<div class="text-[9px] font-black text-amber-700">${node.specialReason}</div>` : ''}
+                ${node.transfers.length > 0 ? `<div class="mt-1 flex flex-col items-center gap-0.5">${renderTransferBadges(node.transfers)}</div>` : ''}
+              ` : `
+                <div class="text-[11px] font-bold text-slate-400 break-words">${escapeHtml(node.name)}</div>
+                <div class="text-[9px] font-bold text-slate-400">${node.specialReason || '通過'}</div>
+              `}
+            </div>
+          </div>
+        `;
+      });
+
+      html += `</div></div></div>`;
+      container.innerHTML = html;
+    }
+
+    // ==========================================
+    // 9. 課題一覧・進行・モーダル
+    // ==========================================
+    function setTaskFilter(f) {
+      currentFilter = f;
+      ['all', 'active', 'completed'].forEach(k => {
+        const b = document.getElementById(`filter-${k}`);
+        b.className = k === f ? 'px-2.5 py-1 rounded-lg bg-slate-800 text-white transition' : 'px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition';
+      });
+      renderTaskList();
+      lucide.createIcons();
+    }
+
+    function renderTaskList() {
+      const container = document.getElementById('task-list-container');
+      let list = tasks;
+      if (currentFilter === 'active') list = tasks.filter(t => t.currentStep < t.totalSteps);
+      if (currentFilter === 'completed') list = tasks.filter(t => t.currentStep >= t.totalSteps);
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="md:col-span-2 lg:col-span-3 bg-white rounded-3xl p-6 text-center border border-dashed border-slate-300 text-sm text-slate-500 font-bold">まだデータがありません。</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(task => {
+        const j = buildMultiJourney(task);
+        const pct = Math.min(100, Math.round((task.currentStep / task.totalSteps) * 100));
+        const done = task.currentStep >= task.totalSteps;
+        const c = j.currentStation ? j.currentStation.routeColor : '#64748b';
+        return `
+          <div onclick="selectTask('${task.id}')" class="cursor-pointer rounded-2xl p-4 border-2 flex flex-col justify-between gap-3 ${task.id === selectedTaskId ? 'bg-white border-sky-500 shadow-md' : 'bg-white border-slate-200 hover:border-slate-300'}">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="px-2 py-0.5 rounded text-[11px] font-black text-white" style="background-color:${c}">${escapeHtml(j.currentStation ? j.currentStation.routeName : '路線なし')}</span>
+                <span class="font-mono text-sm font-black ${done ? 'text-emerald-600' : 'text-slate-700'}">${done ? '100%' : `${pct}%`}</span>
+              </div>
+              <h3 class="font-black text-slate-900 text-base">${escapeHtml(task.title)}</h3>
+              ${j.currentStation && j.goalStation ? `<div class="mt-1.5 text-xs bg-slate-50 rounded-xl px-2.5 py-1.5 border border-slate-100 flex justify-between"><span class="truncate font-bold">${escapeHtml(j.currentStation.name)}</span><span>➔</span><span class="truncate font-bold text-sky-700">${escapeHtml(j.goalStation.name)}</span></div>` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="flex-1">
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full" style="width:${pct}%;background-color:${done ? '#10b981' : c}"></div></div>
+                <div class="text-[11px] text-slate-400 font-bold mt-1">${task.currentStep} / ${task.totalSteps} ${escapeHtml(task.unit)}</div>
+              </div>
+              ${!done
+                ? `<button onclick="event.stopPropagation(); advanceTask('${task.id}', 1)" class="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold px-3 py-2 rounded-xl">+1</button>`
+                : `<button onclick="event.stopPropagation(); confirmDeleteTask('${task.id}')" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>この課題を削除</button>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectTask(id) { selectedTaskId = id; renderAll(); }
+
+    function advanceTask(taskId, delta = 1, prefix = '') {
+      const task = tasks.find(t => t.id === taskId);
+      if (!task || task.currentStep >= task.totalSteps) return;
+      task.currentStep = Math.min(task.totalSteps, task.currentStep + delta);
+      const j = buildMultiJourney(task);
+      const isGoal = task.currentStep >= task.totalSteps;
+      recordStampAndRide(j.currentStation, delta);
+      saveCurrentSlot();
+      playChime(isGoal);
+
+      const trText = j.currentStation?.transfers?.length ? ` ${j.currentStation.transfers.map(t => t.name).join('・')}はお乗り換えです。` : '';
+      const mainMsg = isGoal
+        ? `${prefix}目的地「${j.currentStation.name}」に到着！`
+        : `${prefix}次は ${j.currentStation.name}、${j.currentStation.name} です。${trText}`;
+      setAnnouncement(mainMsg, j.currentStation?.estTime ? `到着予定時刻: ${j.currentStation.estTime}` : '');
+      showToast(mainMsg, isGoal ? 'goal' : 'success');
+      renderAll();
+    }
+
+    function stepBackTask(id) {
+      const task = tasks.find(t => t.id === id);
+      if (!task || task.currentStep <= 0) return;
+      task.currentStep -= 1;
+      saveCurrentSlot();
+      renderAll();
+    }
+
+    function jumpToStep(id, order) {
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      task.currentStep = Math.min(task.totalSteps, Math.max(0, order));
+      const j = buildMultiJourney(task);
+      recordStampAndRide(j.currentStation, 1);
+      saveCurrentSlot();
+      playChime(task.currentStep >= task.totalSteps);
+      renderAll();
+    }
+
+    function resetTaskProgress(id) {
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      task.currentStep = 0;
+      saveCurrentSlot();
+      renderAll();
+    }
+
+    function openTaskModal(editId = null) {
+      if (customRoutes.length === 0) {
+        showToast('先に「路線・停車駅作成」で路線を作ってください', 'info');
+        switchTab('routes');
+        return;
+      }
+      document.getElementById('task-form').reset();
+      if (editId) {
+        const task = tasks.find(t => t.id === editId);
+        document.getElementById('task-id').value = task.id;
+        document.getElementById('task-title').value = task.title;
+        document.getElementById('task-total-steps').value = task.totalSteps;
+        document.getElementById('task-unit').value = task.unit;
+        document.getElementById('task-deadline').value = task.deadline || '';
+        modalSegments = (task.segments || []).map(s => ({ ...s }));
+      } else {
+        document.getElementById('task-id').value = '';
+        document.getElementById('task-deadline').value = addDaysString(getTodayString(), 7);
+        modalSegments = [{ routeId: customRoutes[0].id, trainTypeId: trainTypes[0].id, trainServiceId: '', startStationIdx: 0, endStationIdx: null }];
+      }
+      renderModalSegments();
+      updateModalJourneyPreview();
+      document.getElementById('task-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeTaskModal() { document.getElementById('task-modal').classList.add('hidden'); }
+
+    function addModalSegment() {
+      modalSegments.push({ routeId: customRoutes[0].id, trainTypeId: trainTypes[0].id, trainServiceId: '', startStationIdx: 0, endStationIdx: null });
+      renderModalSegments();
+      updateModalJourneyPreview();
+    }
+
+    function removeModalSegment(idx) {
+      if (modalSegments.length <= 1) return;
+      modalSegments.splice(idx, 1);
+      renderModalSegments();
+      updateModalJourneyPreview();
+    }
+
+    function updateModalSegmentField(idx, field, val) {
+      const s = modalSegments[idx];
+      if (!s) return;
+      if (field === 'trainServiceId') {
+        s.trainServiceId = val;
+        const srv = getTrainServiceById(val);
+        if (srv) { s.routeId = srv.routeId; s.trainTypeId = srv.trainTypeId; s.startStationIdx = 0; s.endStationIdx = null; }
+      } else if (field === 'routeId') {
+        s.routeId = val; s.trainServiceId = ''; s.startStationIdx = 0; s.endStationIdx = null;
+      } else if (field === 'trainTypeId') {
+        s.trainTypeId = val; s.trainServiceId = '';
+      } else if (field === 'startStationIdx') {
+        s.startStationIdx = Number(val) || 0;
+      } else if (field === 'endStationIdx') {
+        s.endStationIdx = val === '' ? null : Number(val);
+      }
+      renderModalSegments();
+      updateModalJourneyPreview();
+    }
+
+    function renderModalSegments() {
+      const container = document.getElementById('modal-segments-container');
+      container.innerHTML = modalSegments.map((seg, idx) => {
+        const route = getRouteById(seg.routeId) || customRoutes[0];
+        const routeOpts = customRoutes.map(r => `<option value="${r.id}" ${r.id === seg.routeId ? 'selected' : ''}>${escapeHtml(r.name)}</option>`).join('');
+        const typeOpts = trainTypes.map(tr => `<option value="${tr.id}" ${tr.id === seg.trainTypeId ? 'selected' : ''}>${escapeHtml(tr.name)}</option>`).join('');
+        const srvOpts = trainServices.map(sv => `<option value="${sv.id}" ${sv.id === seg.trainServiceId ? 'selected' : ''}>列車: ${escapeHtml(sv.name)}</option>`).join('');
+        const stOpts = route ? route.stations.map((s, i) => `<option value="${i}">${i + 1}. ${escapeHtml(typeof s === 'string' ? s : s.name)}</option>`).join('') : '';
+
+        return `
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-slate-700">${idx === 0 ? '区間 1（出発）' : `区間 ${idx + 1}（乗り換え）`}</span>
+              ${modalSegments.length > 1 ? `<button type="button" onclick="removeModalSegment(${idx})" class="text-rose-500 text-xs font-bold">削除</button>` : ''}
+            </div>
+            ${trainServices.length > 0 ? `
+              <div>
+                <label class="block text-[10px] font-bold text-indigo-600 mb-0.5">編成済み列車から選ぶ（時刻・特別停車対応）</label>
+                <select onchange="updateModalSegmentField(${idx}, 'trainServiceId', this.value)" class="w-full px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/40 text-xs font-bold">
+                  <option value="">（指定なし：路線と種別を個別に選択）</option>
+                  ${srvOpts}
+                </select>
+              </div>
+            ` : ''}
+            <div class="grid grid-cols-2 gap-2">
+              <select onchange="updateModalSegmentField(${idx}, 'routeId', this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">${routeOpts}</select>
+              <select onchange="updateModalSegmentField(${idx}, 'trainTypeId', this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">${typeOpts}</select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <select onchange="updateModalSegmentField(${idx}, 'startStationIdx', this.value)" id="seg-start-${idx}" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">${stOpts}</select>
+              <select onchange="updateModalSegmentField(${idx}, 'endStationIdx', this.value)" id="seg-end-${idx}" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"><option value="">自動（分割数）</option>${stOpts}</select>
+            </div>
+          </div>
+        `;
+      }).join('');
+      modalSegments.forEach((seg, idx) => {
+        const sEl = document.getElementById(`seg-start-${idx}`);
+        const eEl = document.getElementById(`seg-end-${idx}`);
+        if (sEl) sEl.value = String(seg.startStationIdx ?? 0);
+        if (eEl) eEl.value = seg.endStationIdx === null ? '' : String(seg.endStationIdx);
+      });
+    }
+
+    function updateModalJourneyPreview() {
+      const totalSteps = Math.max(1, parseInt(document.getElementById('task-total-steps').value, 10) || 1);
+      const j = buildMultiJourney({ totalSteps, currentStep: 0, segments: modalSegments });
+      const box = document.getElementById('modal-route-preview');
+      if (!j.startStation || !j.goalStation) { box.innerHTML = '路線を選択してください。'; return; }
+      const passing = j.corridor.filter(n => !n.isStop).length;
+      box.innerHTML = `<div class="font-bold text-slate-700 mb-1">プレビュー（途中通過 ${passing}駅）</div><div class="font-black text-sm text-slate-900">${escapeHtml(j.startStation.name)} ──▶ <span class="text-rose-600">${escapeHtml(j.goalStation.name)}</span></div>`;
+    }
+
+    function saveTask(e) {
+      e.preventDefault();
+      const id = document.getElementById('task-id').value;
+      const title = document.getElementById('task-title').value.trim();
+      const totalSteps = Math.max(1, parseInt(document.getElementById('task-total-steps').value, 10) || 1);
+      const unit = document.getElementById('task-unit').value;
+      const deadline = document.getElementById('task-deadline').value;
+      const segments = modalSegments.map(s => ({ ...s }));
+
+      if (id) {
+        const idx = tasks.findIndex(t => t.id === id);
+        if (idx !== -1) tasks[idx] = { ...tasks[idx], title, totalSteps, currentStep: Math.min(tasks[idx].currentStep, totalSteps), unit, deadline, segments };
+      } else {
+        const nt = { id: 'task-' + Date.now(), title, totalSteps, currentStep: 0, unit, deadline, segments };
+        tasks.unshift(nt);
+        selectedTaskId = nt.id;
+      }
+      saveCurrentSlot();
+      closeTaskModal();
+      switchTab('dashboard');
+      renderAll();
+      showToast(`「${title}」を設定しました`, 'success');
+    }
+
+    // ==========================================
+    // 10. 列車・ダイヤ編成（特別停車/特別通過・時刻表）
+    // ==========================================
+    function populateTrainServiceSelects() {
+      document.getElementById('ts-type-select').innerHTML = trainTypes.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+      document.getElementById('ts-route-select').innerHTML = customRoutes.length > 0
+        ? customRoutes.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('')
+        : `<option value="">（先に路線を作成）</option>`;
+    }
+
+    function setTsOverride(idx, val) {
+      tsOverridesBuffer[idx] = val;
+      renderTrainServiceOverridesEditor();
+    }
+
+    function renderTrainServiceOverridesEditor() {
+      const container = document.getElementById('ts-overrides-container');
+      const route = getRouteById(document.getElementById('ts-route-select').value);
+      const trainType = getTrainTypeById(document.getElementById('ts-type-select').value);
+      const depTime = document.getElementById('ts-dep-time-input').value || '08:00';
+      const interval = Math.max(1, parseInt(document.getElementById('ts-interval-input').value, 10) || 4);
+
+      if (!route || !route.stations.length) {
+        container.innerHTML = `<div class="text-xs text-slate-400 p-4 text-center">路線を選択してください。</div>`;
+        return;
+      }
+
+      container.innerHTML = route.stations.map((st, idx) => {
+        const stObj = typeof st === 'string' ? { name: st, stopTypes: [] } : st;
+        const baseStop = trainType.category === 'local' || (stObj.stopTypes || []).includes(trainType.id);
+        const ov = tsOverridesBuffer[idx] || 'default';
+        const effectiveStop = ov === 'stop' ? true : ov === 'pass' ? false : baseStop;
+        const est = addMinutesToTime(depTime, idx * interval);
+
+        return `
+          <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-mono text-slate-400 w-10 shrink-0">${effectiveStop ? est : '通過'}</span>
+              <span class="font-bold ${effectiveStop ? 'text-slate-900' : 'text-slate-400 line-through'} truncate">${escapeHtml(stObj.name)}</span>
+            </div>
+            <select onchange="setTsOverride(${idx}, this.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px] font-bold bg-slate-50 shrink-0">
+              <option value="default" ${ov === 'default' ? 'selected' : ''}>通常（${baseStop ? '停車' : '通過'}）</option>
+              <option value="stop" ${ov === 'stop' ? 'selected' : ''}>特別停車</option>
+              <option value="pass" ${ov === 'pass' ? 'selected' : ''}>特別通過</option>
+            </select>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function saveTrainService(e) {
+      e.preventDefault();
+      const routeId = document.getElementById('ts-route-select').value;
+      if (!routeId) { showToast('先に路線を作成してください', 'info'); return; }
+      const editId = document.getElementById('edit-train-service-id').value;
+      const srv = {
+        id: editId || ('srv-' + Date.now()),
+        name: document.getElementById('ts-name-input').value.trim(),
+        trainTypeId: document.getElementById('ts-type-select').value,
+        routeId,
+        depTime: document.getElementById('ts-dep-time-input').value || '08:00',
+        intervalMin: Math.max(1, parseInt(document.getElementById('ts-interval-input').value, 10) || 4),
+        overrides: { ...tsOverridesBuffer }
+      };
+      if (editId) {
+        const idx = trainServices.findIndex(s => s.id === editId);
+        if (idx !== -1) trainServices[idx] = srv;
+      } else {
+        trainServices.unshift(srv);
+      }
+      saveCurrentSlot();
+      resetTrainServiceForm();
+      renderTrainServicesList();
+      showToast(`列車「${srv.name}」を編成しました！`, 'success');
+    }
+
+    function editTrainService(id) {
+      const srv = getTrainServiceById(id);
+      if (!srv) return;
+      populateTrainServiceSelects();
+      document.getElementById('edit-train-service-id').value = srv.id;
+      document.getElementById('train-service-form-title').textContent = '列車・ダイヤを編集';
+      document.getElementById('ts-name-input').value = srv.name;
+      document.getElementById('ts-type-select').value = srv.trainTypeId;
+      document.getElementById('ts-route-select').value = srv.routeId;
+      document.getElementById('ts-dep-time-input').value = srv.depTime;
+      document.getElementById('ts-interval-input').value = srv.intervalMin;
+      tsOverridesBuffer = { ...(srv.overrides || {}) };
+      document.getElementById('cancel-edit-train-btn').classList.remove('hidden');
+      renderTrainServiceOverridesEditor();
+    }
+
+    function resetTrainServiceForm() {
+      document.getElementById('train-service-form').reset();
+      document.getElementById('edit-train-service-id').value = '';
+      document.getElementById('train-service-form-title').textContent = '列車・ダイヤを編成';
+      document.getElementById('cancel-edit-train-btn').classList.add('hidden');
+      tsOverridesBuffer = {};
+      renderTrainServiceOverridesEditor();
+    }
+
+    function deleteTrainService(id) {
+      trainServices = trainServices.filter(s => s.id !== id);
+      saveCurrentSlot();
+      renderTrainServicesList();
+      showToast('列車を削除しました', 'info');
+    }
+
+    function renderTrainServicesList() {
+      const container = document.getElementById('train-services-list');
+      if (trainServices.length === 0) {
+        container.innerHTML = `<div class="bg-slate-50 rounded-2xl p-8 text-center border border-dashed border-slate-200 text-sm text-slate-500 font-bold">編成済みの列車がまだありません。</div>`;
+        return;
+      }
+      container.innerHTML = trainServices.map(srv => {
+        const route = getRouteById(srv.routeId);
+        const type = getTrainTypeById(srv.trainTypeId);
+        const ovCount = Object.values(srv.overrides || {}).filter(v => v === 'stop' || v === 'pass').length;
+        return `
+          <div class="rounded-2xl p-4 border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded text-[11px] font-black text-white" style="background-color:${type.color}">${escapeHtml(type.shortName)}</span>
+                <span class="font-black text-slate-900">${escapeHtml(srv.name)}</span>
+              </div>
+              <div class="text-xs text-slate-500 font-bold mt-1">
+                ${escapeHtml(route ? route.name : '路線なし')} ／ 始発 ${srv.depTime} ／ ${ovCount > 0 ? `特別停車・通過 ${ovCount}駅` : '通常停車'}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="editTrainService('${srv.id}')" class="p-2 rounded-lg bg-white border border-slate-200 hover:bg-sky-50 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+              <button onclick="deleteTrainService('${srv.id}')" class="p-2 rounded-lg bg-white border border-slate-200 hover:bg-rose-50 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 11. 独立ToDoリスト & 運行ダイヤ
+    // ==========================================
+    function saveTodoItem(e) {
+      e.preventDefault();
+      const content = document.getElementById('todo-content-input').value.trim();
+      const scope = document.getElementById('todo-scope-input').value.trim();
+      const deadline = document.getElementById('todo-deadline-input').value;
+      if (!content) return;
+      todos.unshift({ id: 'todo-' + Date.now(), content, scope, deadline, done: false });
+      document.getElementById('todo-form').reset();
+      saveCurrentSlot();
+      renderTodoList();
+      lucide.createIcons();
+    }
+    function toggleTodoDone(id) {
+      const it = todos.find(t => t.id === id);
+      if (it) { it.done = !it.done; saveCurrentSlot(); renderTodoList(); lucide.createIcons(); }
+    }
+    function deleteTodoItem(id) {
+      todos = todos.filter(t => t.id !== id); saveCurrentSlot(); renderTodoList(); lucide.createIcons();
+    }
+    function setTodoFilter(f) {
+      todoFilter = f;
+      ['all', 'open', 'done'].forEach(k => {
+        document.getElementById(`todo-filter-${k}`).className = k === f ? 'px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm transition' : 'px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition';
+      });
+      renderTodoList(); lucide.createIcons();
+    }
+    function renderTodoList() {
+      document.getElementById('todo-count-badge').textContent = `${todos.length}件`;
+      const list = todoFilter === 'open' ? todos.filter(t => !t.done) : todoFilter === 'done' ? todos.filter(t => t.done) : todos;
+      const container = document.getElementById('todo-list-container');
+      if (!list.length) { container.innerHTML = `<div class="bg-slate-50 rounded-2xl p-8 text-center border border-dashed border-slate-200 text-sm text-slate-500 font-bold">ToDoはありません。</div>`; return; }
+      container.innerHTML = list.map(it => `
+        <div class="flex items-start justify-between gap-3 p-4 rounded-2xl border ${it.done ? 'bg-slate-50 opacity-70' : 'bg-white'}">
+          <div class="flex items-start gap-3 flex-1 min-w-0">
+            <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleTodoDone('${it.id}')" class="mt-1 w-5 h-5 accent-emerald-500">
+            <div>
+              <div class="font-bold text-sm ${it.done ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(it.content)}</div>
+              <div class="flex flex-wrap gap-2 mt-1 text-xs font-bold text-slate-500">
+                ${it.scope ? `<span class="px-2 py-0.5 rounded bg-slate-100">範囲: ${escapeHtml(it.scope)}</span>` : ''}
+                ${it.deadline ? `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700">締切: ${escapeHtml(it.deadline)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <button onclick="deleteTodoItem('${it.id}')" class="p-2 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        </div>
+      `).join('');
+    }
+
+    function setScheduleToday() { selectedScheduleDate = getTodayString(); document.getElementById('schedule-date-picker').value = selectedScheduleDate; renderScheduleView(); }
+    function renderScheduleView() {
+      const picker = document.getElementById('schedule-date-picker');
+      if (picker.value) selectedScheduleDate = picker.value; else picker.value = selectedScheduleDate;
+      const container = document.getElementById('schedule-summary-list');
+      if (!tasks.length) { container.innerHTML = `<div class="bg-slate-50 rounded-2xl p-8 text-center border border-dashed border-slate-200 text-sm text-slate-500 font-bold">運行中の課題がありません。</div>`; return; }
+      container.innerHTML = tasks.map(t => {
+        const j = buildMultiJourney(t);
+        const rem = Math.max(0, t.totalSteps - t.currentStep);
+        const dLeft = daysBetween(selectedScheduleDate, t.deadline);
+        const pace = (rem > 0 && dLeft > 0) ? Math.ceil(rem / dLeft) : rem;
+        return `<div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex justify-between items-center gap-3"><div><div class="font-black text-slate-900">${escapeHtml(t.title)}</div><div class="text-xs text-slate-600 mt-1">${rem === 0 ? '達成済み！' : `目標ペース: ${pace} ${escapeHtml(t.unit)} / 日（残り${rem}）`}</div></div><button onclick="selectTask('${t.id}'); switchTab('dashboard');" class="px-3 py-1.5 rounded-xl bg-white border border-sky-200 text-sky-700 font-bold text-xs">路線図</button></div>`;
+      }).join('');
+    }
+
+    // ==========================================
+    // 12. 路線・停車駅・乗換バッジ・駅メモエディタ
+    // ==========================================
+    document.getElementById('route-color-input').addEventListener('input', e => document.getElementById('route-color-hex').textContent = e.target.value);
+    function applyBulkStations() {
+      const lines = document.getElementById('bulk-stations-input').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      lines.forEach(name => editorStations.push({ name, stopTypes: [], transfers: [], memo: '' }));
+      document.getElementById('bulk-stations-input').value = '';
+      renderStationRowsEditor(); lucide.createIcons();
+    }
+    function addEmptyStationRow() { editorStations.push({ name: '', stopTypes: [], transfers: [], memo: '' }); renderStationRowsEditor(); lucide.createIcons(); }
+    function moveStationRow(idx, dir) {
+      const t = idx + dir; if (t < 0 || t >= editorStations.length) return;
+      [editorStations[idx], editorStations[t]] = [editorStations[t], editorStations[idx]];
+      renderStationRowsEditor(); lucide.createIcons();
+    }
+    function removeStationRow(idx) { editorStations.splice(idx, 1); renderStationRowsEditor(); lucide.createIcons(); }
+    function addTransferToStation(idx) {
+      const name = (document.getElementById(`tr-name-${idx}`)?.value || '').trim();
+      const color = document.getElementById(`tr-color-${idx}`)?.value || '#e60012';
+      if (!name) return;
+      editorStations[idx].transfers = editorStations[idx].transfers || [];
+      editorStations[idx].transfers.push({ name, color });
+      renderStationRowsEditor(); lucide.createIcons();
+    }
+    function removeTransferFromStation(idx, tIdx) { editorStations[idx].transfers.splice(tIdx, 1); renderStationRowsEditor(); lucide.createIcons(); }
+
+    function renderStationRowsEditor() {
+      document.getElementById('station-count-badge').textContent = `${editorStations.length}駅`;
+      const container = document.getElementById('station-rows-editor');
+      if (!editorStations.length) { container.innerHTML = `<div class="bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-400 font-bold">駅を追加してください。</div>`; return; }
+      const expressTypes = trainTypes.filter(t => t.category === 'express');
+      container.innerHTML = editorStations.map((st, idx) => {
+        const checks = expressTypes.map(tr => {
+          const ch = (st.stopTypes || []).includes(tr.id);
+          return `<label class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${ch ? 'text-white border-transparent' : 'bg-white border-slate-200 text-slate-500'}" style="${ch ? `background-color:${tr.color}` : ''}"><input type="checkbox" ${ch ? 'checked' : ''} onchange="if(this.checked){if(!editorStations[${idx}].stopTypes.includes('${tr.id}'))editorStations[${idx}].stopTypes.push('${tr.id}');}else{editorStations[${idx}].stopTypes=editorStations[${idx}].stopTypes.filter(i=>i!=='${tr.id}');} renderStationRowsEditor(); lucide.createIcons();" class="sr-only">${escapeHtml(tr.shortName)}</label>`;
+        }).join('');
+        const trs = (st.transfers || []).map((t, ti) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white" style="background-color:${escapeHtml(t.color)}">${escapeHtml(t.name)}<button type="button" onclick="removeTransferFromStation(${idx},${ti})">×</button></span>`).join('');
+        return `
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-black text-slate-400 w-5 text-center">${idx + 1}</span>
+              <input type="text" value="${escapeHtml(st.name)}" oninput="editorStations[${idx}].name=this.value" placeholder="駅名" class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-300 text-sm font-bold bg-white">
+              <button type="button" onclick="moveStationRow(${idx},-1)" class="p-1.5 rounded-lg bg-white border"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+              <button type="button" onclick="moveStationRow(${idx},1)" class="p-1.5 rounded-lg bg-white border"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+              <button type="button" onclick="removeStationRow(${idx})" class="p-1.5 rounded-lg bg-white border text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+            <input type="text" value="${escapeHtml(st.memo || '')}" oninput="editorStations[${idx}].memo=this.value" placeholder="駅メモ・名物・設定（任意）" class="w-full px-2.5 py-1 rounded-lg border border-slate-200 text-xs bg-white">
+            ${expressTypes.length ? `<div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-bold text-slate-500">停車:</span>${checks}</div>` : ''}
+            <div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-bold text-slate-500">乗換:</span>${trs || '<span class="text-[10px] text-slate-400">なし</span>'}</div>
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="tr-name-${idx}" placeholder="乗換路線名" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white">
+              <input type="color" id="tr-color-${idx}" value="#e60012" class="w-7 h-7 rounded border cursor-pointer">
+              <button type="button" onclick="addTransferToStation(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold">追加</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function saveCustomRoute(e) {
+      e.preventDefault();
+      const editId = document.getElementById('edit-route-id').value;
+      const name = document.getElementById('route-name-input').value.trim();
+      const code = (document.getElementById('route-code-input').value.trim() || 'MY').toUpperCase();
+      const color = document.getElementById('route-color-input').value;
+      const stations = editorStations.map(s => ({ name: s.name.trim(), stopTypes: [...(s.stopTypes || [])], transfers: [...(s.transfers || [])], memo: (s.memo || '').trim() })).filter(s => s.name);
+      if (stations.length < 2) { showToast('最低2駅以上登録してください', 'info'); return; }
+      if (editId) {
+        const idx = customRoutes.findIndex(r => r.id === editId);
+        if (idx !== -1) customRoutes[idx] = { ...customRoutes[idx], name, code, color, stations };
+      } else {
+        customRoutes.unshift({ id: 'route-' + Date.now(), name, code, color, stations });
+      }
+      saveCurrentSlot(); resetRouteForm(); renderAll();
+      showToast(`路線「${name}」を保存しました！`, 'success');
+    }
+
+    function editCustomRoute(id) {
+      const r = getRouteById(id); if (!r) return;
+      document.getElementById('edit-route-id').value = r.id;
+      document.getElementById('route-name-input').value = r.name;
+      document.getElementById('route-code-input').value = r.code;
+      document.getElementById('route-color-input').value = r.color;
+      document.getElementById('route-color-hex').textContent = r.color;
+      editorStations = r.stations.map(s => ({ name: s.name || s, stopTypes: [...(s.stopTypes || [])], transfers: (s.transfers || []).map(t => ({ ...t })), memo: s.memo || '' }));
+      document.getElementById('cancel-edit-route-btn').classList.remove('hidden');
+      renderStationRowsEditor(); lucide.createIcons();
+    }
+
+    function resetRouteForm() {
+      document.getElementById('custom-route-form').reset();
+      document.getElementById('edit-route-id').value = '';
+      document.getElementById('cancel-edit-route-btn').classList.add('hidden');
+      editorStations = []; renderStationRowsEditor();
+    }
+
+    function confirmDeleteCustomRoute(id) {
+      openConfirmModal('路線の削除', 'この路線を削除しますか？', () => {
+        customRoutes = customRoutes.filter(r => r.id !== id);
+        saveCurrentSlot(); renderAll();
+      });
+    }
+
+    function renderRoutesCatalog() {
+      const c = document.getElementById('routes-catalog-list');
+      if (!customRoutes.length) { c.innerHTML = `<div class="bg-slate-50 rounded-2xl p-8 text-center border border-dashed border-slate-200 text-sm text-slate-500 font-bold">まだ路線がありません。</div>`; return; }
+      c.innerHTML = customRoutes.map(r => `
+        <div class="rounded-2xl p-4 border border-slate-200 bg-slate-50 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded text-xs font-black text-white" style="background-color:${r.color}">${escapeHtml(r.code)}</span><h4 class="font-black text-slate-900">${escapeHtml(r.name)}</h4></div>
+            <div class="flex items-center gap-1"><span class="text-xs text-slate-500 font-mono">全${r.stations.length}駅</span><button onclick="editCustomRoute('${r.id}')" class="p-1.5 rounded bg-white border"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="confirmDeleteCustomRoute('${r.id}')" class="p-1.5 rounded bg-white border text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>
+          </div>
+          <div class="flex flex-wrap gap-1">${r.stations.map(s => `<span class="bg-white border rounded px-2 py-0.5 text-xs font-bold">${escapeHtml(s.name || s)}</span>`).join('')}</div>
+        </div>
+      `).join('');
+    }
+
+    // ==========================================
+    // 13. 種別管理
+    // ==========================================
+    document.getElementById('type-color-input').addEventListener('input', e => document.getElementById('type-color-hex').textContent = e.target.value);
+    function saveTrainType(e) {
+      e.preventDefault();
+      const editId = document.getElementById('edit-type-id').value;
+      const t = {
+        id: editId || ('type-' + Date.now()),
+        name: document.getElementById('type-name-input').value.trim(),
+        shortName: document.getElementById('type-short-input').value.trim(),
+        color: document.getElementById('type-color-input').value,
+        category: document.querySelector('input[name="type-category"]:checked').value
+      };
+      if (editId) { const i = trainTypes.findIndex(x => x.id === editId); if (i !== -1) trainTypes[i] = t; }
+      else trainTypes.push(t);
+      saveCurrentSlot(); resetTypeForm(); renderAll();
+      showToast(`種別「${t.name}」を保存しました`, 'success');
+    }
+    function editTrainType(id) {
+      const t = trainTypes.find(x => x.id === id); if (!t) return;
+      document.getElementById('edit-type-id').value = t.id;
+      document.getElementById('type-name-input').value = t.name;
+      document.getElementById('type-short-input').value = t.shortName;
+      document.getElementById('type-color-input').value = t.color;
+      document.getElementById('type-color-hex').textContent = t.color;
+      document.querySelector(`input[name="type-category"][value="${t.category}"]`).checked = true;
+      document.getElementById('cancel-edit-type-btn').classList.remove('hidden');
+    }
+    function resetTypeForm() {
+      document.getElementById('train-type-form').reset();
+      document.getElementById('edit-type-id').value = '';
+      document.getElementById('cancel-edit-type-btn').classList.add('hidden');
+    }
+    function confirmDeleteTrainType(id) {
+      if (trainTypes.length <= 1) { showToast('最低1つの種別は残してください', 'info'); return; }
+      trainTypes = trainTypes.filter(t => t.id !== id);
+      saveCurrentSlot(); renderAll();
+    }
+    function renderTypesList() {
+      document.getElementById('types-list-container').innerHTML = trainTypes.map(tr => `
+        <div class="flex items-center justify-between p-4 rounded-2xl border bg-slate-50">
+          <div class="flex items-center gap-3">
+            <span class="px-3 py-1 rounded-lg text-xs font-black text-white" style="background-color:${tr.color}">${escapeHtml(tr.shortName)}</span>
+            <div><div class="font-black text-slate-900">${escapeHtml(tr.name)}</div><div class="text-xs text-slate-500 font-bold">${tr.category === 'local' ? '各駅停車' : '優等列車'}</div></div>
+          </div>
+          <div class="flex gap-1.5"><button onclick="editTrainType('${tr.id}')" class="p-2 rounded bg-white border"><i data-lucide="pencil" class="w-4 h-4"></i></button><button onclick="confirmDeleteTrainType('${tr.id}')" class="p-2 rounded bg-white border text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>
+        </div>
+      `).join('');
+    }
+
+    // ==========================================
+    // 14. 確認モーダル & 起動
+    // ==========================================
+    let pendingConfirm = null;
+    function openConfirmModal(title, msg, fn) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = msg;
+      pendingConfirm = fn;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+    function closeConfirmModal() { document.getElementById('confirm-modal').classList.add('hidden'); pendingConfirm = null; }
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => { if (pendingConfirm) pendingConfirm(); closeConfirmModal(); });
+    function confirmDeleteTask(id) {
+      const t = tasks.find(x => x.id === id);
+      if (!t) return;
+      openConfirmModal('課題・列車の削除', `『${t.title}』を削除しますか？`, () => {
+        tasks = tasks.filter(x => x.id !== id);
+        selectedTaskId = tasks.length > 0 ? tasks[0].id : null;
+        saveCurrentSlot(); renderAll();
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('schedule-date-picker').value = selectedScheduleDate;
+      const lastMode = localStorage.getItem('traintodo_v6_last_mode') || 'study';
+      loadModeAndSlot(lastMode);
+    });
+  </script>
+</body>
+</html>
